@@ -1,0 +1,41 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project (if a zip was uploaded)
+        run: |
+          zip=$(ls *.zip 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$zip" ]; then unzip -oq "$zip" -d unzipped; fi
+
+      - name: Find project folder
+        run: |
+          file=$(find unzipped -name settings.gradle 2>/dev/null | head -n 1)
+          [ -n "$file" ] || file=$(find . -name settings.gradle | head -n 1)
+          [ -n "$file" ] || { echo "settings.gradle not found"; exit 1; }
+          echo "PROJECT=$(dirname "$file")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build
+        run: gradle -p "$PROJECT" assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZYNTROFPS-apk
+          path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
